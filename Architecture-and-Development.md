@@ -2,19 +2,30 @@
 
 ## Технологический стек
 
-- **Backend:** Python 3.12/3.13, Flask 3.x (17 Blueprints в `routes/`), Gunicorn, SQLite 3 (WAL mode), Shikimori GraphQL & REST API.
-- **Frontend:** React 19, TypeScript 5.7, Vite 8, Tailwind CSS v4, `hls.js`, Tabler Icons (`frontend/`).
-- **Медиа и безопасность:** FFmpeg (ремукс локальных файлов HLS → MP4), `cryptography` (AES-128), Content Security Policy (CSP), SSRF-валидация исходящих URL.
+- **Backend:** Python 3.12/3.13, Flask 3.x (**21 Blueprint** в `routes/`), Gunicorn, SQLite 3 (WAL mode: `users`, `user_settings`, `api_cache`, `local_user_rates`, `local_user_favourites`, `local_user_history`, подписки Web Push и мобильные токены), Shikimori GraphQL & REST API, Google OAuth / Drive / Calendar, Firebase Admin SDK (FCM).
+- **Frontend:** React 19, TypeScript 5.7, Vite 8, Tailwind CSS v4, `hls.js`, Tabler Icons (`frontend/`, 18 экранов `views/` + компоненты и PWA/Service Worker `v14`).
+- **Читалка манги:** Kotlin / JVM 21, Javalin 6, `kotatsu-parsers-redo` (991 источник) в каталоге `manga-bridge/`.
+- **Медиа и безопасность:** FFmpeg (ремукс локальных файлов HLS → MP4), `cryptography` (AES-128), 5-уровневый фоллбэк обложек/кадров с дисковым кэшем (`static/img_cache/`, `/cache/img`), Content Security Policy (CSP), CSRF- и SSRF-валидация исходящих URL.
 
 ---
 
-## Сервисный слой (`services/`)
+## Маршруты (`routes/`, 21 Blueprint)
 
-- `api_client.py` — HTTP-клиент Shikimori с ретраями и обработкой `429`.
-- `tiered_cache.py`, `cache_utils.py`, `rates_cache.py` — двухуровневый SWR-кэш (RAM + SQLite) и синхронная инвалидация списков.
-- `poster_resolver.py`, `external_scores.py`, `formatters.py` — пакетное обогащение постеров (GraphQL), внешние оценки и нормализация данных.
-- `video_aggregator.py`, `anilibria_client.py` — сбор потоков из Kodik, AnimeGo, AniLibria, YummyAnime и дедупликация озвучек.
-- `stream_resolver.py`, `video_download.py` — валидация потоков, проксирование `.m3u8` и многопоточный менеджер загрузок.
+- `auth.py`, `profile.py`, `settings.py` — Shikimori & Google OAuth 2.0, Google One Tap, Mobile/Desktop Auth (`/login/mobile`, `/api/mobile/auth/exchange`, `/api/mobile/auth/google`), профиль, статистика и раздача SPA.
+- `rates.py`, `favourites.py`, `history.py`, `friends.py` — списки (Shikimori v2 и локальная БД Google-аккаунтов), избранное, история, друзья.
+- `anime.py`, `enrich.py`, `manga.py`, `manga_reader.py`, `media.py` — потоки и `/api/video/proxy`, загрузки, ленивое обогащение секций (`/api/anime/<id>/enrich?section=...`), `/artwork`, `/screenshots_fallback`, мост читалки манги и кэш изображений `/cache/img`.
+- `explore.py`, `catalog.py`, `calendar.py`, `search.py`, `forum.py`, `news.py`, `about.py` — витрина, каталоги, календарь, поиск, сообщество и `/api/about`.
+- `push.py`, `google_integrations.py` — Web Push-подписки Firebase (FCM), облачный бэкап в Google Диск (`drive.appdata`) и экспорт событий онгоингов в Google Календарь.
+
+---
+
+## Сервисный слой (`services/`, 18 модулей)
+
+- `api_client.py`, `tiered_cache.py`, `cache_utils.py`, `rates_cache.py` — HTTP-клиент Shikimori с ретраями и обработкой `429`, двухуровневый SWR-кэш (RAM + SQLite) и синхронная инвалидация списков.
+- `local_account_service.py`, `mobile_auth_service.py`, `google_workspace_service.py`, `fcm_service.py` — локальные списки/история Google-аккаунтов, токены `Bearer smx_...`, интеграция с Google Диском и фоновая рассылка Web Push (FCM).
+- `poster_resolver.py`, `external_scores.py`, `formatters.py`, `anime_enrich_service.py`, `op_ed_service.py` — 5-уровневый фоллбэк обложек (`AniList → Ani.zip → Kitsu → Jikan/MAL → Shikimori GraphQL`), обогащение метаданными, OP/ED, AniSkip и внешние рейтинги.
+- `video_aggregator.py`, `anilibria_client.py`, `stream_resolver.py`, `video_download.py` — сбор потоков (AniLiberty, Dream Cast, SameBand, AnimeVost, Kodik, AnimeGo, YummyAnime), приоритетная отдача HLS-сегментов (`_PREFETCH_AHEAD = 2`) и многопоточный менеджер загрузок.
+- `manga_bridge.py` — клиент локального JVM-моста `kotatsu-parsers-redo` (`127.0.0.1:8091`).
 
 ---
 
@@ -33,11 +44,15 @@ npm run dev
 ### Проверки перед коммитом
 
 ```bash
-# Frontend: TypeScript + Stylelint + production-сборка в static/dist/
+# Frontend: проверка типов TypeScript, Stylelint, Vitest и production-сборка в static/dist/
 npm run lint
+npm --prefix frontend run test
 npm run build
 
-# Backend: полный набор тестов (67 тестов)
+# E2E-тесты плеера (Chromium, 390px и 1366px)
+npm run test:e2e
+
+# Backend: полный набор тестов Pytest
 pytest -v
 ```
 
